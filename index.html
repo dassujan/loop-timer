@@ -560,16 +560,17 @@
             <span class="lbl">Loop Limit <span class="hint">— 0 = endless</span></span>
             <div class="limit-row">
                 <input type="number" id="loopLimit" value="0" min="0" max="999" inputmode="numeric">
-                <span class="limit-txt">Stop automatically after this many loops.<br>Leave at <b>0</b> to repeat forever.</span>
+                <span class="limit-txt">Stop automatically after this many loops.<br>Leave at <b>0</b> to repeat
+                    forever.</span>
             </div>
         </div>
 
         <div class="card">
             <span class="lbl">Alarm Sound</span>
             <div class="music-grid">
-                <button class="mopt on" data-m="edm"><span class="ico">⚡</span>EDM Pulse</button>
-                <button class="mopt" data-m="epic"><span class="ico">🎺</span>Epic Fanfare</button>
-                <button class="mopt" data-m="siren"><span class="ico">🚨</span>War Siren</button>
+                <button class="mopt on" data-m="siren"><span class="ico">🚨</span>War Siren</button>
+                <button class="mopt" data-m="crystal"><span class="ico">🎐</span>Crystal Bells</button>
+                <button class="mopt" data-m="royal"><span class="ico">👑</span>Royal Fanfare</button>
                 <button class="mopt" data-m="digital"><span class="ico">🎮</span>Digital Boss</button>
             </div>
         </div>
@@ -587,12 +588,13 @@
             <div class="ring-inner">
                 <div id="timeDisplay">00:00:00</div>
                 <div class="rlbl">remaining</div>
-                <div id="mbadge">⚡ EDM PULSE</div>
+                <div id="mbadge">🚨 WAR SIREN</div>
             </div>
         </div>
 
         <div>
-            <div id="loopLine">Loop <b id="loopNum">1</b><span id="loopOfWrap" style="display:none;"> / <b id="loopOf">—</b></span> — <b id="intLbl">—</b></div>
+            <div id="loopLine">Loop <b id="loopNum">1</b><span id="loopOfWrap" style="display:none;"> / <b
+                        id="loopOf">—</b></span> — <b id="intLbl">—</b></div>
             <div id="remainLine" style="display:none;"></div>
         </div>
 
@@ -621,7 +623,7 @@
         var paused = false, alarming = false, finished = false;
         var tid = null;          // setInterval id
         var endTime = 0;         // absolute ms when current interval ends
-        var music = 'edm';
+        var music = 'siren';
         var loopLimit = 0;       // 0 = endless
 
         var C = 2 * Math.PI * 118;
@@ -629,7 +631,7 @@
         fg.style.strokeDasharray = C;
         fg.style.strokeDashoffset = 0;
 
-        var mnames = { edm: '⚡ EDM PULSE', epic: '🎺 EPIC FANFARE', siren: '🚨 WAR SIREN', digital: '🎮 DIGITAL BOSS' };
+        var mnames = { siren: '🚨 WAR SIREN', crystal: '🎐 CRYSTAL BELLS', royal: '👑 ROYAL FANFARE', digital: '🎮 DIGITAL BOSS' };
 
         // ─────────────────────────────────────────────
         // MUSIC SELECT
@@ -695,61 +697,66 @@
             var s = AC.createBufferSource(); s.buffer = b; nodes.push(s); return s;
         }
 
-        function playEdm(n) {
-            var dur = 4;
-            [0, .5, 1, 1.5, 2, 2.5, 3, 3.5].forEach(function (t) {
-                var o = osc('sine', 180), g = gain(0); o.connect(g); g.connect(MG);
-                o.frequency.exponentialRampToValueAtTime(35, n + t + .2);
-                g.gain.setValueAtTime(1.1, n + t); g.gain.exponentialRampToValueAtTime(.001, n + t + .25);
-                o.start(n + t); o.stop(n + t + .3);
-            });
-            var sir = osc('sawtooth', 660), sg = gain(0); sir.connect(sg); sg.connect(MG);
-            [0, .5, 1, 1.5, 2, 2.5, 3, 3.5].forEach(function (t, i) { sir.frequency.setValueAtTime(i % 2 ? 990 : 660, n + t); });
-            sg.gain.setValueAtTime(0, n); sg.gain.linearRampToValueAtTime(.3, n + .05);
-            sg.gain.setValueAtTime(.3, n + 3.6); sg.gain.linearRampToValueAtTime(0, n + dur);
-            sir.start(n); sir.stop(n + dur);
-            [[0, 523, 659, 784], [.25, 587, 740, 880], [.75, 523, 659, 784], [1.25, 587, 740, 880],
-            [1.75, 523, 659, 784], [2.25, 659, 830, 988], [2.75, 523, 659, 784], [3.25, 698, 880, 1047]].forEach(function (row) {
-                var t = row[0];
-                for (var i = 1; i < row.length; i++) {
-                    var o = osc('square', row[i]), flt = AC.createBiquadFilter(), g = gain(0);
-                    flt.type = 'bandpass'; flt.frequency.value = row[i]; flt.Q.value = 2;
-                    o.connect(flt); flt.connect(g); g.connect(MG);
-                    g.gain.setValueAtTime(.16, n + t); g.gain.exponentialRampToValueAtTime(.001, n + t + .22);
-                    o.start(n + t); o.stop(n + t + .25);
-                }
-            });
-            [.25, .75, 1.25, 1.75, 2.25, 2.75, 3.25].forEach(function (t) {
-                var no = noise(.14), flt = AC.createBiquadFilter(), g = gain(0);
-                flt.type = 'highpass'; flt.frequency.value = 1800; no.connect(flt); flt.connect(g); g.connect(MG);
-                g.gain.setValueAtTime(.55, n + t); g.gain.exponentialRampToValueAtTime(.001, n + t + .12);
-                no.start(n + t); no.stop(n + t + .16);
-            });
+        function bellTone(t, f, peak, dur) {
+            // FM-ish bell: a fundamental + slightly detuned partial, fast attack, long exponential decay
+            var o1 = osc('sine', f), g1 = gain(0); o1.connect(g1); g1.connect(MG);
+            g1.gain.setValueAtTime(0, t); g1.gain.linearRampToValueAtTime(peak, t + .008);
+            g1.gain.exponentialRampToValueAtTime(.0008, t + dur);
+            o1.start(t); o1.stop(t + dur + .05);
+
+            var o2 = osc('sine', f * 2.76), g2 = gain(0); o2.connect(g2); g2.connect(MG);
+            g2.gain.setValueAtTime(0, t); g2.gain.linearRampToValueAtTime(peak * .35, t + .006);
+            g2.gain.exponentialRampToValueAtTime(.0008, t + dur * .6);
+            o2.start(t); o2.stop(t + dur * .6 + .05);
+
+            var o3 = osc('sine', f * 4.1), g3 = gain(0); o3.connect(g3); g3.connect(MG);
+            g3.gain.setValueAtTime(0, t); g3.gain.linearRampToValueAtTime(peak * .18, t + .004);
+            g3.gain.exponentialRampToValueAtTime(.0008, t + dur * .35);
+            o3.start(t); o3.stop(t + dur * .35 + .05);
         }
-        function playEpic(n) {
-            var dur = 4.5;
-            [0, .65, 1.3, 2, 2.65, 3.3, 3.9].forEach(function (t) {
-                var o = osc('sine', 120), g = gain(0); o.connect(g); g.connect(MG);
-                o.frequency.exponentialRampToValueAtTime(28, n + t + .45);
-                g.gain.setValueAtTime(1.5, n + t); g.gain.exponentialRampToValueAtTime(.001, n + t + .55);
-                o.start(n + t); o.stop(n + t + .6);
+        function playCrystal(n) {
+            var dur = 4.2;
+            // Sparkling bell arpeggio
+            var notes = [1046, 1318, 1568, 2093, 1568, 1318, 1046, 1568, 1318, 1568, 2093, 2637];
+            var times = [0, .32, .64, .96, 1.4, 1.72, 2.04, 2.36, 2.8, 3.12, 3.44, 3.76];
+            notes.forEach(function (f, i) {
+                bellTone(n + times[i], f, .5, 1.6);
             });
-            [[0, [165, 208, 247]], [.65, [175, 220, 262]], [1.3, [196, 247, 294]], [2, [220, 277, 330]],
-            [2.65, [175, 220, 262]], [3.3, [220, 277, 330]], [3.9, [262, 330, 392]]].forEach(function (row) {
+            // Warm sub bass swell underneath, rising and falling beneath the bells
+            var sub = osc('sine', 55), sflt = AC.createBiquadFilter(), sg = gain(0);
+            sflt.type = 'lowpass'; sflt.frequency.value = 220;
+            sub.connect(sflt); sflt.connect(sg); sg.connect(MG);
+            sg.gain.setValueAtTime(0, n);
+            sg.gain.linearRampToValueAtTime(.3, n + 1.5);
+            sg.gain.linearRampToValueAtTime(.18, n + 2.4);
+            sg.gain.linearRampToValueAtTime(.3, n + 3.2);
+            sg.gain.linearRampToValueAtTime(0, n + dur);
+            sub.start(n); sub.stop(n + dur + .05);
+
+            var sub2 = osc('sine', 82.4), s2g = gain(0); sub2.connect(s2g); s2g.connect(MG);
+            s2g.gain.setValueAtTime(0, n);
+            s2g.gain.linearRampToValueAtTime(.13, n + 1.6);
+            s2g.gain.linearRampToValueAtTime(0, n + dur);
+            sub2.start(n); sub2.stop(n + dur + .05);
+        }
+        // 👑 Royal Fanfare — bold brass chords with timpani, majestic & loud
+        function playRoyal(n) {
+            var chords = [[0, [392, 494, 587]], [.5, [440, 554, 659]], [1, [392, 494, 587]], [1.6, [523, 659, 784]],
+            [2.4, [440, 554, 659]], [3, [523, 659, 784]], [3.6, [587, 740, 880]]];
+            chords.forEach(function (row) {
                 row[1].forEach(function (f) {
                     var o = osc('sawtooth', f), flt = AC.createBiquadFilter(), g = gain(0);
-                    flt.type = 'lowpass'; flt.frequency.value = 900; flt.Q.value = 3;
+                    flt.type = 'lowpass'; flt.frequency.value = 2200; flt.Q.value = 2;
                     o.connect(flt); flt.connect(g); g.connect(MG);
-                    g.gain.setValueAtTime(0, n + row[0]); g.gain.linearRampToValueAtTime(.32, n + row[0] + .04);
-                    g.gain.setValueAtTime(.3, n + row[0] + .3); g.gain.exponentialRampToValueAtTime(.001, n + row[0] + .6);
+                    g.gain.setValueAtTime(0, n + row[0]); g.gain.linearRampToValueAtTime(.6, n + row[0] + .03);
+                    g.gain.setValueAtTime(.5, n + row[0] + .35); g.gain.exponentialRampToValueAtTime(.001, n + row[0] + .6);
                     o.start(n + row[0]); o.stop(n + row[0] + .65);
                 });
             });
-            [0, 1.3, 2.65, 3.9].forEach(function (t) {
-                var no = noise(.7), flt = AC.createBiquadFilter(), g = gain(0);
-                flt.type = 'highpass'; flt.frequency.value = 5000; no.connect(flt); flt.connect(g); g.connect(MG);
-                g.gain.setValueAtTime(.5, n + t); g.gain.exponentialRampToValueAtTime(.001, n + t + .7);
-                no.start(n + t); no.stop(n + t + .75);
+            [0, 1.6, 3.6].forEach(function (t) {
+                var o = osc('sine', 80), g = gain(0); o.connect(g); g.connect(MG);
+                g.gain.setValueAtTime(1.3, n + t); g.gain.exponentialRampToValueAtTime(.001, n + t + .5);
+                o.start(n + t); o.stop(n + t + .55);
             });
         }
         function playSiren(n) {
@@ -803,9 +810,9 @@
             try {
                 if (AC.state === 'suspended') AC.resume();
                 var n = AC.currentTime + .05;
-                if (music === 'edm') playEdm(n);
-                else if (music === 'epic') playEpic(n);
-                else if (music === 'siren') playSiren(n);
+                if (music === 'siren') playSiren(n);
+                else if (music === 'crystal') playCrystal(n);
+                else if (music === 'royal') playRoyal(n);
                 else playDigital(n);
             } catch (e) { console.warn(e); }
         }
